@@ -50,9 +50,12 @@
         "topPct": 0.1,
         "wPct": 0.539167,
         "hPct": 0.896825,
-        "enlarge": 1.2
+        "enlarge": 1.0,
+        "_enlarge說明": "2026-11：蝦皮家居的合成圖含舞台、比較寬，放大1.2倍會超出作圖區左右被裁掉，改成1.0（整張合成圖完整塞進作圖區）"
       },
-      "clampBottom": true
+      "clampBottom": true,
+      "alignBottom": true,
+      "_alignBottom說明": "2026-11：蝦皮家居 FB 自動貼合後整體往下推，讓舞台底部剛好碰到畫布底（js/editor-main.js 的 ensureHostAutoFit）"
     }
   }
 }

@@ -450,6 +450,15 @@ function ensureHostAutoFit(){
        zone.enlarge是三件獨立的事，互不影響。這次刻意取名「downOffsetPx」
        （不是之前的bottomOffsetPx）——正值就是直接往下，跟講的方向一致，
        不用像之前bottomOffsetPx那樣「正值反而是往上」，容易搞混。 */
+    /* 2026-11：baseHost.alignBottom（選填）＝貼合完之後整體往下推，讓合成圖有色範圍的底部
+       剛好碰到畫布底（蝦皮家居 FB：舞台底部貼齊畫布底）。商品大小不變，只改上下位置。 */
+    if(baseHost.alignBottom){
+      var tb = Core.calcTightBoundsRatio(img);
+      if(tb){
+        var tightBottom = fit.yPct * canvasH + (tb.ty + tb.th) * (fit.hPct * canvasH);
+        fit.yPct += (canvasH - tightBottom) / canvasH;
+      }
+    }
     if(baseHost.downOffsetPx){
       fit.yPct += baseHost.downOffsetPx / canvasH;
     }

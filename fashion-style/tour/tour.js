@@ -34,12 +34,12 @@
 
   /* 範例商品擺放位置（1200 畫布座標：x=商品中心，y=商品底部），開視窗前直接寫入 */
   var SAMPLE_POSE = {};
-  SAMPLE_POSE[LEFT] = { x: 330, y: 1240, w0: 800, h0: 800, scaleMul: 1 };
-  SAMPLE_POSE[MID] = { x: 635, y: 668, w0: 500, h0: 500, scaleMul: 1 };
-  SAMPLE_POSE[RIGHT] = { x: 945, y: 760, w0: 430, h0: 430, scaleMul: 1 };
+  SAMPLE_POSE[LEFT] = { x: 350, y: 1275, w0: 920, h0: 920, scaleMul: 1 };
+  SAMPLE_POSE[MID] = { x: 660, y: 728, w0: 400, h0: 400, scaleMul: 1, lightAngle: 'top' };
+  SAMPLE_POSE[RIGHT] = { x: 965, y: 822, w0: 370, h0: 370, scaleMul: 1, rot: 15 };
   /* 疊放順序：後面＝前景。中間商品一開始在最後面，第 4 步示範拖到最前面 */
-  var START_ORDER = [MID, RIGHT, LEFT];
-  var END_ORDER = [RIGHT, LEFT, MID];
+  var START_ORDER = [RIGHT, LEFT, MID];
+  var END_ORDER = [MID, RIGHT, LEFT];
   /* FB 版位的商品大小。工具預設會貼滿作圖區，右邊影子會被畫布切掉，範例改小一點 */
   var EXTRA_HOST = { xPct: 0.68, yPct: -0.08, hPct: 1.12, align: 'center' };
   var POINTER_MS = 140;  // 示範拖曳時多久送一次 pointer，太密重畫不及會卡
@@ -182,6 +182,7 @@
         if(S.shadowSlots[id]) S.shadowSlots[id].transform = SAMPLE_POSE[id];
       });
       S.shadowOrder = START_ORDER.slice();
+      S.stageTransform = { cx: 839, cy: 1027, scaleMul: 1 };   // 流行穿搭：舞台稍微往下
       return open.apply(this, arguments);   // 有些專案會傳確認後的 callback（例如流行穿搭接著建 B版分頁）
     };
   }
@@ -235,8 +236,8 @@
       H.firePointer(el, 'pointerup', from.x, from.y);
     });
   }
-  function doMoveMidToFront(){
-    if(!H.$('#shadow-slotbar') || S.shadowOrder[S.shadowOrder.length - 1] === MID) return;
+  function doMoveMidToBack(){
+    if(!H.$('#shadow-slotbar') || S.shadowOrder[0] === MID) return;
     S.shadowOrder = END_ORDER.slice();
     broadcastShadowOrder();
     renderSlotBar();
@@ -292,6 +293,12 @@
       H.firePointer(el, 'pointerup', to.x, to.y);
       return a.wait(600);
     });
+  }
+  /* 切回 A版（已經在 A版就直接往下） */
+  function goTabA(){
+    if(ACTIVE_TAB === 0) return Promise.resolve();
+    switchTab(0);
+    return H.waitFor(function(){ return ACTIVE_TAB === 0 && H.$('#cv-' + MAIN_LAYOUT); }, 8000);
   }
   /* 回到 A版，把兩個分頁的商品位置都還原成示範前 */
   function restoreHostAll(){
@@ -398,16 +405,16 @@
       body: '拖曳抓手即可調整順序。',
       anim: function(a){
         var rows = document.querySelectorAll('#shadow-slotbar .shadow-slot');
-        var handle = rows[rows.length - 1].querySelector('.shadow-slot-drag');
-        var end = H.center(rows[0]);
-        return a.drag(handle, { x: H.center(handle).x, y: end.y - 16 }, { chip: '商品2(中)', ms: 1100, after: 200 })
-          .then(function(){ doMoveMidToFront(); return a.wait(1000); });
+        var handle = rows[0].querySelector('.shadow-slot-drag');
+        var end = H.center(rows[rows.length - 1]);
+        return a.drag(handle, { x: H.center(handle).x, y: end.y + 16 }, { chip: '商品2(中)', ms: 1100, after: 200 })
+          .then(function(){ doMoveMidToBack(); return a.wait(1000); });
       } },
 
     { target: CANVAS, place: 'left',
       title: '調整擺放位置',
       body: '拖曳可移動位置，拖曳角落可放大縮小。',
-      before: function(){ doMoveMidToFront(); selectSlot(DEMO); return H.wait(200); },
+      before: function(){ doMoveMidToBack(); selectSlot(DEMO); return H.wait(200); },
       anim: function(a){
         var c = slotPoint(DEMO);
         return dragAndBack(a, CANVAS, c, { x: c.x - 50, y: c.y - 24 })
@@ -438,6 +445,49 @@
       title: '素材列表',
       body: '工單中的所有製作物會在此統一列出。',
       before: busyThen(doApply) },
+
+    { target: function(){ return [H.$('#tab-bar'), H.$('#canvas-block-' + MAIN_LAYOUT)]; }, place: 'right',
+      title: '版本分頁',
+      body: '這份工單有 A版、B版兩個分頁，商品相同，文案不同。',
+      before: function(){ return goTabA().then(function(){ scrollToCanvas(MAIN_LAYOUT); return H.wait(400); }); },
+      anim: function(a){
+        var tabs = document.querySelectorAll('#tab-bar .tab-btn');
+        if(tabs.length < 2) return a.wait(600);
+        return a.wait(1200)
+          .then(function(){ return a.click(tabs[1], { real: true, after: 300 }); })
+          .then(function(){ return H.waitFor(function(){ return ACTIVE_TAB === 1 && H.$('#cv-' + MAIN_LAYOUT); }, 8000); })
+          .then(function(){ scrollToCanvas(MAIN_LAYOUT); return a.wait(1800); });
+      } },
+
+    { target: '#canvas-block-' + MAIN_LAYOUT, place: 'bottom',
+      title: '畫布微調功能',
+      body: '在畫面上直接拖曳商品即可調整大小與位置。',
+      before: function(){
+        if(H.$('#layout-toggle-confirm-btn')) closePopup();
+        addPhase = 0;
+        return restoreHostAll().then(goTabA).then(function(){
+          scrollToCanvas(MAIN_LAYOUT);
+          rememberHost();
+          return H.wait(500);
+        });
+      },
+      anim: function(a){
+        var c = hostPoint();
+        return dragOnce(a, '#cv-' + MAIN_LAYOUT, c, { x: c.x + 70, y: c.y });
+      } },
+
+    { target: function(){ return [H.$('#tab-bar'), H.$('#canvas-block-' + MAIN_LAYOUT)]; }, place: 'right',
+      title: '分頁同步',
+      body: '切到 B版，商品位置也會一起更新。',
+      anim: function(a){
+        var tabs = document.querySelectorAll('#tab-bar .tab-btn');
+        if(tabs.length < 2) return a.wait(600);
+        return a.wait(700)
+          .then(function(){ return a.click(tabs[1], { real: true, after: 300 }); })
+          .then(function(){ return H.waitFor(function(){ return ACTIVE_TAB === 1 && H.$('#cv-' + MAIN_LAYOUT); }, 8000); })
+          .then(function(){ scrollToCanvas(MAIN_LAYOUT); return a.wait(1800); });
+      },
+      after: restoreHostAll },
 
     { target: function(){ return [field('#input-標題'), panelButton('編輯商品')]; }, place: 'left',
       title: '編輯列表',
@@ -471,36 +521,6 @@
             return a.wait(1000);
           });
       } },
-
-    { target: '#canvas-block-' + MAIN_LAYOUT, place: 'bottom',
-      title: '畫布微調功能',
-      body: '在畫面上直接拖曳商品即可調整大小與位置。',
-      before: function(){
-        if(H.$('#layout-toggle-confirm-btn')) closePopup();
-        addPhase = 0;
-        return restoreHostAll().then(function(){
-          scrollToCanvas(MAIN_LAYOUT);
-          rememberHost();
-          return H.wait(500);
-        });
-      },
-      anim: function(a){
-        var c = hostPoint();
-        return dragOnce(a, '#cv-' + MAIN_LAYOUT, c, { x: c.x + 70, y: c.y });
-      } },
-
-    { target: function(){ return [H.$('#tab-bar'), H.$('#canvas-block-' + MAIN_LAYOUT)]; }, place: 'right',
-      title: '分頁同步',
-      body: '切到 B版，商品位置也會一起更新。',
-      anim: function(a){
-        var tabs = document.querySelectorAll('#tab-bar .tab-btn');
-        if(tabs.length < 2) return a.wait(600);
-        return a.wait(700)
-          .then(function(){ return a.click(tabs[1], { real: true, after: 300 }); })
-          .then(function(){ return H.waitFor(function(){ return ACTIVE_TAB === 1 && H.$('#cv-' + MAIN_LAYOUT); }, 8000); })
-          .then(function(){ scrollToCanvas(MAIN_LAYOUT); return a.wait(1800); });
-      },
-      after: restoreHostAll },
 
     { target: function(){ return addPhase === 1 ? H.$(POPUP) : H.$('#btn-add-layout'); },
       place: 'right',
