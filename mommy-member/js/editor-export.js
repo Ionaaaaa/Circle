@@ -191,6 +191,9 @@ function downloadSingle(layoutId){
    一個.json檔——使用者反映整包下載時如果忘記另外按「儲存暫存」，
    拿到的zip裡只有圖沒有可以之後讀回編輯器繼續調整的存檔，這裡直接
    內建一份，不用使用者自己額外記得存一次。 */
+/* 注意：只能在「畫面上目前這一頁」的情境呼叫（S/ACTIVE_TAB/TABS對得上時）。
+   不要在downloadAll()這種逐頁借用S的迴圈之後呼叫，否則會把最後一頁寫回
+   目前這頁（2026-12修過，見downloadAll()的tempSaveJson）。 */
 function buildTempSavePayload(){
   saveCurrentTabIntoData();
   return { version:1, tabs: TABS.map(function(t){ return t.data; }), activeTab: ACTIVE_TAB };
@@ -213,6 +216,25 @@ function downloadAll(){
     var zip = new JSZip();
     var originalActiveTab = ACTIVE_TAB;
     saveCurrentTabIntoData();
+
+    /* 2026-12修正（同mommy-member-day 2026-08的修法）：暫存檔內容要在
+       「開始逐頁匯出圖片之前」就先序列化成字串。原本是等exportOneTab()
+       迴圈跑完才呼叫buildTempSavePayload()，但迴圈裡的applyTabData(i,...)
+       只是借用全域S去畫每一頁，不會更新ACTIVE_TAB——迴圈跑完S停在最後
+       一頁，ACTIVE_TAB卻還是originalActiveTab，buildTempSavePayload()裡的
+       saveCurrentTabIntoData()就把「最後一頁」寫回TABS[originalActiveTab]，
+       症狀：整包下載後少一組BN、暫存檔打開兩頁一模一樣（都變最後一頁）。 */
+    var tempSaveJson = JSON.stringify({
+      version: 1,
+      tabs: TABS.map(function(t){ return t.data; }),
+      activeTab: originalActiveTab
+    });
+
+    /* 匯出過程中S會依序被每一頁借用，這段期間如果使用者點了分頁/關分頁，
+       switchTab()裡的saveCurrentTabIntoData()一樣會把「正在借用的那頁」
+       寫進原本那頁。下載期間先鎖住分頁列跟整包下載按鈕，畫面切回原頁
+       之後才解鎖。 */
+    setDownloadAllLock(true);
 
     function exportOneTab(i, onAllDone){
       var tab = TABS[i];
@@ -244,8 +266,7 @@ function downloadAll(){
     }
 
     exportOneTab(0, function(){
-      var payload = buildTempSavePayload();
-      zip.file('暫存檔_'+Date.now()+'.json', JSON.stringify(payload));
+      zip.file('暫存檔_'+Date.now()+'.json', tempSaveJson);
 
       zip.generateAsync({type:'blob'}).then(function(blob){
         /* zip檔本身的檔名維持原本邏輯：使用者按下「整包下載」當下所在的
@@ -259,9 +280,31 @@ function downloadAll(){
            最後一頁，使用者不會感覺到「頁面被換掉了」。 */
         applyTabData(originalActiveTab, function(){
           refreshRightPanel();
-          buildCanvasArea().then(function(){ applyDefaultLogos(renderAll); });
+          buildCanvasArea().then(function(){
+            applyDefaultLogos(function(){ renderAll(); setDownloadAllLock(false); });
+          });
+        });
+      }).catch(function(err){
+        console.error('整包下載失敗', err);
+        alert('整包下載失敗：'+(err && err.message ? err.message : err));
+        applyTabData(originalActiveTab, function(){
+          refreshRightPanel();
+          buildCanvasArea().then(function(){
+            applyDefaultLogos(function(){ renderAll(); setDownloadAllLock(false); });
+          });
         });
       });
     });
   });
+}
+
+/* 整包下載期間鎖住分頁列（切換/關閉/新增分頁）跟整包下載按鈕，見downloadAll() */
+function setDownloadAllLock(locked){
+  var nav = document.getElementById('tab-bar');
+  if(nav){
+    nav.style.pointerEvents = locked ? 'none' : '';
+    nav.style.opacity = locked ? '0.5' : '';
+  }
+  var btn = document.getElementById('btn-download-all');
+  if(btn) btn.disabled = !!locked;
 }
