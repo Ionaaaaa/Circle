@@ -13,6 +13,7 @@
     { "module": "msbnLogoSlot", "slot": "host" },
     { "module": "msbnText", "slot": "nameLine1" },
     { "module": "msbnText", "slot": "nameLine2" },
+    { "module": "msbnText", "slot": "nameLine3" },
     { "module": "msbnText", "slot": "badge" }
   ]
 }

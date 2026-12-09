@@ -38,6 +38,18 @@
       "align": "left",
       "default": "商品名稱建議10字內"
     },
+    "nameLine3": {
+      "_說明": "商品名稱第3行(選填，名稱較長時才用)。設計稿沒有提供第3行圖層，依使用者指示比照nameLine1→nameLine2的位置/尺寸往下推一行：x、w、h、字級、顏色、靠左對齊都跟前兩行相同，行距同樣47px(71→118→165)。",
+      "x": 120,
+      "y": 165,
+      "w": 342,
+      "h": 38,
+      "fontSizePx": 40,
+      "fontWeight": "500",
+      "color": "rgba(115, 127, 203, 1)", "colorRef": "msbnText",
+      "align": "left",
+      "default": ""
+    },
     "badge": {
       "_說明": "圓形徽章文字(圓形本體是背景裝飾，橢圓1435 x903,y43,w123,h123)，取自「圓標5字內-蝦皮思源體」完整文字框(合併原本的badgeLine1+badgeLine2)。multiline:true——沒手動換行的話自動對半拆成2行(跟AR文案同一套算法)，使用者也可以自己按Enter/Shift+Enter手動換行。strokeColor/strokeWidth：使用者確認的3px藍色外框。",
       "x": 929,

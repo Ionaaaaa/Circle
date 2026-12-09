@@ -379,12 +379,11 @@ var MSBN_TEMPLATE_SLOT_MAP = {
   '版型1': {
     /* 單一商品版型(configs/layouts/msbn/07_msbn.json)：host作圖區+2行
        商品名稱(靠左對齊)+1個圓形徽章(multiline文字)。目前只做了2行商品
-       名稱(nameLine1/nameLine2)，Excel保留的「文案第3排」欄位先不對應
-       任何key(找不到mapping會被靜默忽略，不會報錯)——如果之後確認這個
-       版型真的需要用到第3行，要先補上對應的畫布座標，這裡才能對應。 */
+       名稱(nameLine1/nameLine2)。2026-12補上「文案第3排」→nameLine3
+       (座標比照前兩行往下推一行，見07_msbn-positions.json)。 */
     layoutId: '07_msbn',
     groups: {
-      '左': { '文案第1排': {key:'nameLine1', type:'text'}, '文案第2排': {key:'nameLine2', type:'text'} },
+      '左': { '文案第1排': {key:'nameLine1', type:'text'}, '文案第2排': {key:'nameLine2', type:'text'}, '文案第3排': {key:'nameLine3', type:'text'} },
       '右': { '圖片': {key:'host', type:'logo'}, '圓標': {key:'badge', type:'text'} }
     }
   },
