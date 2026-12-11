@@ -94,5 +94,16 @@ window.StageDefaults = {
    window.StageDefaultsByVersion[目前版本][layoutId]裡有填的欄位覆蓋
    window.StageDefaults[layoutId]的同名欄位，沒填的欄位繼續用共用值。 */
 window.StageDefaultsByVersion = {
-  'B': { '_shadow_compose': { bottomPct: 1.038333 } }
+  'B': { '_shadow_compose': { bottomPct: 1.038333 } },
+  /* 2026-12-11：N版舞台(logos/N/stage-cylinder.png，491x362，高寬比≈0.737)。
+     共用的bottomPct=1.391667會把舞台推到畫布下緣以外只剩上半截(跟當初B版
+     同一個問題)，先比照B版使用者確認過的1.038333(底緣超出畫布約46px)。
+     換算：寬1160px→高≈855px→舞台頂端y≈391。
+     ★2026-12-11使用者看過後：N、O都再往下50px，bottomPct再加50/1200=0.041667，
+     1.038333+0.041667=1.08(底緣超出畫布約96px，舞台頂端y≈441)。
+     ★再調整：使用者要求跟C版舞台一樣高——對齊舞台頂端：C版(529x436，共用bottomPct
+     1.391667)頂端y≈714；N/O高≈855px，底緣要在1569 → bottomPct=1.307639。 */
+  'N': { '_shadow_compose': { bottomPct: 1.307639 } },
+  /* 2026-12-11：O版舞台(logos/O/stage-cylinder.png，491x362，跟N版同尺寸)，位置同N版。 */
+  'O': { '_shadow_compose': { bottomPct: 1.307639 } }
 };

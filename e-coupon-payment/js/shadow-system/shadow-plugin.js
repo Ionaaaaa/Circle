@@ -678,6 +678,8 @@ window.ShadowPlugin = (function () {
     var p = products[id];
     if (type === 'person') {
       drawPersonGlow(ctx, id, state, occluderMask, skipPhoto);
+    } else if (type === 'plain') {
+      drawPlain(ctx, id, state, skipPhoto); // 2026-12-11：Deco小元素，見下方drawPlain()
     } else if (p && p.isTicket) {
       /* 使用者反映：橢圓陰影是額外加上去的效果，不是要取代掉原本商品共用
          的貼地陰影（跟其他曝品一樣會隨「陰影寬度/陰影長度」滑桿、光源角度
@@ -694,6 +696,23 @@ window.ShadowPlugin = (function () {
   }
 
 
+  /* ---- 'plain'類型(2026-12-11，從寢具集點的KV小元素移植)：只畫圖片本身+旋轉，
+     不套用任何陰影/光暈。給公版Deco小元素用(見shadow-popup.js的toggleDeco())。
+     position/rotation算法跟drawGroundShadow()一致。 */
+  function drawPlain(ctx, id, state, skipPhoto) {
+    var p = products[id];
+    if (!p || skipPhoto) return;
+    if (!p.img.complete || !p.img.naturalWidth) return;
+    var pw = state.w, ph = state.h;
+    var cx = state.x;
+    var trimBottomPad = p.trim ? p.trim.bottom * ph : 0;
+    var py = state.y + trimBottomPad;
+    var pivotX = cx, pivotY = state.y - ph / 2;
+    withRotation(ctx, pivotX, pivotY, state.rot || 0, function () {
+      ctx.drawImage(p.img, cx - pw / 2, py - ph, pw, ph);
+    });
+  }
+
   function renderScene(ctx, items, skipPhoto) {
     // 給「代言人光暈」用的完整遮罩：所有商品 + 所有代言人本身的輪廓都算進去，
     // 這樣不管是碰到商品、還是兩個代言人互相重疊，重疊處的光暈都會消失
@@ -704,7 +723,8 @@ window.ShadowPlugin = (function () {
     var pgctx = personGlowMask.getContext('2d');
     items.forEach(function (state) {
       var p = products[state.id];
-      if (p && p.silhouette) {
+      // 'plain'(Deco小元素)不參與遮罩，不去擋住商品陰影/人物光暈
+      if (p && p.silhouette && p.type !== 'plain') {
         var pad = p.trim ? p.trim.bottom * state.h : 0;
         var py = state.y + pad;
         var pivotY = state.y - state.h / 2;
@@ -728,7 +748,7 @@ window.ShadowPlugin = (function () {
       var p = products[state.id];
       var isPerson = p && p.type === 'person';
       drawItem(ctx, state.id, state, isPerson ? personGlowMask : runningMask, skipPhoto);
-      if (p && p.silhouette && !isPerson) {
+      if (p && p.silhouette && !isPerson && p.type !== 'plain') {
         var pad = p.trim ? p.trim.bottom * state.h : 0;
         var py = state.y + pad;
         var pivotY = state.y - state.h / 2;

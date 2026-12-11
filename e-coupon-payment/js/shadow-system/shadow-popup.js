@@ -246,7 +246,7 @@ function renderSlotBar(){
 
   /* S.shadowOrder是「後面＝前景」的實際疊放順序（跟receiver的enabledIds同義），
      清單顯示要反過來（上面＝前景），跟pet-frenzy的displayOrder邏輯一致 */
-  var order = getShadowOrder(combo);
+  var order = _getShadowOrderBase(combo); // 不含Deco，見getShadowOrder()說明
   var displayOrder = order.slice().reverse();
 
   bar.innerHTML = '';
@@ -415,7 +415,18 @@ function updateShadowOffsetPanel(){
    的順序資料、或裡面的槽位跟這個組合結構對不上了，就重設成該組合的預設順序
    （CIRCLE_COMBO_SLOTS的陣列順序）。使用者拖曳調整過的順序會存在S.shadowOrder
    裡，只要沒換組合就會一直維持，跟tab資料一起存檔/還原。 */
+/* 2026-12-11：getShadowOrder()拆成兩層——_getShadowOrderBase()是原本的邏輯
+   (只管combo定義的商品/人物/券樣槽位，S.shadowOrder也只存這些)；對外的
+   getShadowOrder()再把Deco小元素(有開的話)加在陣列最前面(=最後方)。
+   素材清單(renderSlotBar)用base版本，Deco不會出現在清單裡、也不會被拖曳
+   排序寫進S.shadowOrder(不然下次sameSet比對會誤判成combo換了而重設順序)。 */
 function getShadowOrder(combo){
+  var order = _getShadowOrderBase(combo).slice();
+  if(_decoActive()) order.unshift(DECO_SLOT_ID);
+  return order;
+}
+
+function _getShadowOrderBase(combo){
   var defaultOrder = (window.CIRCLE_COMBO_SLOTS[combo] || []).slice();
 
   var cur = S.shadowOrder;
@@ -594,6 +605,79 @@ function setShadowAngle(preset){
    的直覺一致。 */
 var _shadowPopupOnConfirm = null;
 
+/* ══════════════════ Deco小元素（2026-12-11，從寢具集點的KV小元素移植） ══════════════════
+   某些公版(目前M版)有一個固定的小裝飾素材，要能像商品一樣在1200畫布裡
+   移動/縮放/旋轉，預設在所有商品最後面，跟商品一起合成匯出。
+   - 哪些版本有：configs/theme.json該版本填 "deco": true，素材放
+     logos/{版本}/deco.png(找不到試.jpg)。沒填的版本完全不會出現這個選項。
+   - 借用商品同一套slot機制(slotType:'plain')：shadow-plugin.js的drawPlain()
+     只畫圖片+旋轉，不畫陰影、不參與遮罩。
+   - 不列在_shadowSlotDefs，所以不會出現在素材清單；疊放固定最後方(見
+     getShadowOrder())。
+   - S.decoEnabled：undefined視為開(預設開)；勾掉後S.shadowSlots裡的位置
+     紀錄保留，重新勾選會回到原本位置。
+   - 切換版本：素材依版本不同，dataUrl快取以版本為key；換到沒有deco的版本
+     自動不畫。 */
+var DECO_SLOT_ID = 'deco';
+var DECO_DEFAULT_H = 254; // 預設高度(1200畫布)——2026-12-11依使用者截圖擺好的大小(換成含影子的113x94版本後，維持禮物盒本身同樣大小)
+var _decoDataUrlCache = {};
+
+function _decoVersion(){
+  return (typeof normalizeTemplateVersion === 'function') ? normalizeTemplateVersion(S.templateVersion) : 'A';
+}
+function _decoAvailable(){
+  return !!(window.Theme && window.Theme.deco);
+}
+function _decoActive(){
+  return _decoAvailable() && S.decoEnabled !== false &&
+    !!(S.shadowSlots && S.shadowSlots[DECO_SLOT_ID] && S.shadowSlots[DECO_SLOT_ID].version === _decoVersion());
+}
+
+function loadDecoDataUrl(version, cb){
+  if(_decoDataUrlCache[version]){ cb(_decoDataUrlCache[version]); return; }
+  var paths = ['logos/'+version+'/deco.png', 'logos/'+version+'/deco.jpg'];
+  (function tryAt(i){
+    if(i >= paths.length){ console.warn('[shadow-popup] 找不到 logos/'+version+'/deco.png 或 .jpg'); cb(null); return; }
+    fetch(paths[i]).then(function(r){ if(!r.ok) throw new Error('nf'); return r.blob(); })
+      .then(function(blob){
+        var reader = new FileReader();
+        reader.onload = function(ev){ _decoDataUrlCache[version] = ev.target.result; cb(ev.target.result); };
+        reader.readAsDataURL(blob);
+      })
+      .catch(function(){ tryAt(i+1); });
+  })(0);
+}
+
+function toggleDeco(on){
+  S.decoEnabled = !!on;
+  if(!on || !_decoAvailable()){
+    _shadowReceiver.handleMessage({ type:'LC_REMOVE_SLOT', slotId: DECO_SLOT_ID }, drawShadowCanvas);
+    broadcastShadowOrder();
+    return;
+  }
+  var version = _decoVersion();
+  loadDecoDataUrl(version, function(dataUrl){
+    if(!dataUrl) return;
+    S.shadowSlots = S.shadowSlots || {};
+    var existing = S.shadowSlots[DECO_SLOT_ID];
+    function apply(transform){
+      S.shadowSlots[DECO_SLOT_ID] = { dataUrl: dataUrl, type: 'plain', ratio: undefined, transform: transform, version: version };
+      _shadowReceiver.handleMessage({ type:'LC_UPSERT_SLOT', slotId: DECO_SLOT_ID, slotType:'plain', dataUrl:dataUrl, ratio:undefined, transform:transform }, drawShadowCanvas);
+      broadcastShadowOrder();
+    }
+    if(existing && existing.transform && existing.version === version){ apply(existing.transform); return; }
+    var img = new Image();
+    img.onload = function(){
+      var h0 = DECO_DEFAULT_H;
+      var w0 = img.naturalWidth * (h0/img.naturalHeight);
+      /* 預設位置：2026-12-11依使用者截圖(M版)擺好的位置——畫布左側、底部貼在
+         桌面上緣附近。x=中心點、y=圖片底緣(1200畫布座標)。 */
+      apply({ x: 234, y: 832, w0: w0, h0: h0, scaleMul: 1, rot: 0 }); // 含影子版本：影子往右下多出一截，禮物盒本身位置維持跟截圖一樣
+    };
+    img.src = dataUrl;
+  });
+}
+
 /* ── 開啟popup ── */
 function openShadowPopup(onConfirm){
   _shadowPopupOnConfirm = (typeof onConfirm === 'function') ? onConfirm : null;
@@ -613,6 +697,7 @@ function openShadowPopup(onConfirm){
             '</div>'+
           '</div>'+
           '<div class="field" style="margin-top:10px;"><label><input type="checkbox" id="shadow-stage-toggle"> 顯示舞台</label></div>'+
+          '<div class="field" id="shadow-deco-field" style="margin-top:6px;display:none;"><label><input type="checkbox" id="shadow-deco-toggle"> 加入Deco小元素</label></div>'+
           '<div id="shadow-offset-panel" class="field" style="display:none;margin-top:14px;">'+
             /* 2026-10：點選素材時出現——這個素材自己的光源角度(跟陰影位移放一起) */
             '<label>這個素材的光源角度</label>'+
@@ -662,6 +747,14 @@ function openShadowPopup(onConfirm){
     S.stageEnabled = stageToggle.checked;
     drawShadowCanvas();
   };
+
+  /* Deco小元素開關(2026-12-11)：只有theme.json這個版本填了deco:true才顯示；
+     預設開(S.decoEnabled undefined視為開)。實際載入在下面setShadowCombo()之後。 */
+  var decoField = overlay.querySelector('#shadow-deco-field');
+  var decoToggle = overlay.querySelector('#shadow-deco-toggle');
+  decoField.style.display = _decoAvailable() ? '' : 'none';
+  decoToggle.checked = S.decoEnabled !== false;
+  decoToggle.onchange = function(){ toggleDeco(decoToggle.checked); };
 
   /* 光源角度：2026-08修正——原本無條件把'top'標成active、也沒有把ShadowPlugin
      內部角度狀態同步回S.shadowAngle，重開popup畫面看起來永遠是預設角度。
@@ -738,6 +831,7 @@ function openShadowPopup(onConfirm){
   overlay.querySelector('#shadow-export-btn').onclick = exportShadowComposite;
 
   setShadowCombo(S.shadowCombo || 'A');
+  if(_decoAvailable() && S.decoEnabled !== false) toggleDeco(true); // 依目前版本載入/還原Deco位置
   drawShadowCanvas();
 }
 

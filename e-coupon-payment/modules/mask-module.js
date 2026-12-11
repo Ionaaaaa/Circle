@@ -61,6 +61,14 @@ window.Modules.mask = {
     /* 2026-11：configs/theme.json 該版本填 "noMask": true 時，所有版位都不畫遮罩
        （目前只有 G 版；其他版本沒填這個欄位，維持原本行為） */
     if(window.Theme && window.Theme.noMask) return;
+    /* 2026-12-11：也可以只關掉某幾個版位——theme.json該版本填
+       "noMaskLayouts": ["05_ddcard", ...]（layoutId，複製實例會對回原本的id）。 */
+    var nml = window.Theme && window.Theme.noMaskLayouts;
+    if(nml && nml.length){
+      var lid = layoutMeta.layoutId;
+      var baseId = (window.LAYOUT_ALIAS_BASE && window.LAYOUT_ALIAS_BASE[lid]) || lid;
+      if(nml.indexOf(lid) !== -1 || nml.indexOf(baseId) !== -1) return;
+    }
     var w = layoutMeta.canvas.w, h = layoutMeta.canvas.h;
     var cfg = layer.maskConfig || MASK_CONFIG[layoutMeta.layoutId] ||
       MASK_CONFIG[(window.LAYOUT_ALIAS_BASE && window.LAYOUT_ALIAS_BASE[layoutMeta.layoutId])] ||

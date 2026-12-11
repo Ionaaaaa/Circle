@@ -752,6 +752,10 @@ function openLayoutTogglePopup(){
   overlay.querySelector('#layout-toggle-confirm-btn').onclick = function(){
     reconcileInstancesWithActiveIds(draftIds);
     closePopup();
+    /* 2026-12-11修正：追加/取消版位後也要更新右側面板——AR、DPS、Coin Page
+       Circle的控制區塊是依S.activeLayoutIds決定顯示/隱藏，原本這裡沒呼叫，
+       追加之後面板不會出現(版本下拉選單看不到，LOGO版也就切不過去)。 */
+    if(typeof refreshRightPanel === 'function') refreshRightPanel();
     buildCanvasArea().then(function(){ applyDefaultLogos(renderAll); });
   };
 }

@@ -177,7 +177,7 @@ function buildCanvasArea(){
         '<span class="canvas-name">'+layout.name+'</span>'+
         '<span class="canvas-group-tag" style="font-size:10px;color:var(--text-dim);border:1px solid var(--border);border-radius:8px;padding:1px 6px;margin-left:6px;">'+esc(groupKey)+'</span>'+
         '<span style="flex:1"></span>'+
-        (layout.id === 'ar' || layout.id === 'dps' ? '' :
+        (layout.id === 'ar' || layout.id === 'dps' || layout.id === 'coin_circle' ? '' :
           /* AR/DPS這兩個版位不套用背景模組(固定素材/走自己的邏輯，見
              modules/ar-module.js、modules/dps-module.js)，不顯示上傳背景圖
              按鈕。其他版位key要帶目前版本(normalizeTemplateVersion)，見
@@ -711,7 +711,7 @@ function normalizeTextValue(key, text){
    切換文案組(switchActiveTextGroup)時不用重新綁一次事件，只需要呼叫
    syncTextPanelFromActiveGroup()把輸入框顯示值換成新的那組即可。 */
 function bindTextInputs(){
-  ['標題','副標','日期','AR文案','DPS'].forEach(function(key){
+  ['標題','副標','日期','AR文案','DPS','Coin Page Circle文案'].forEach(function(key){
     var el = document.getElementById('input-'+key);
     if(!el) return;
     el.value = activeText()[key] || '';
@@ -738,7 +738,7 @@ function bindTextInputs(){
    透過activeText()動態指向，本來就會自動對到新的組)，只需要重新塞值進去
    + 重新跑一次字數計燈/禁用語檢查(這兩個是純UI顯示，跟著顯示的那組走)。 */
 function syncTextPanelFromActiveGroup(){
-  ['標題','副標','日期','AR文案','DPS'].forEach(function(key){
+  ['標題','副標','日期','AR文案','DPS','Coin Page Circle文案'].forEach(function(key){
     var el = document.getElementById('input-'+key);
     if(!el) return;
     el.value = activeText()[key] || '';
@@ -1035,6 +1035,9 @@ function applyArFromImport(matched, parsedText, arInfo){
       arGroup['AR文案'] = arInfo.text;
     }
   } else {
+    /* 2026-12-11：Coin Page Circle工單有填文案，就切成文案版本（沒填維持原本的選擇）。 */
+    var ccText = parsedText && parsedText['Coin Page Circle文案'];
+    if(ccText) S.coinCircleVariant = 'text';
     var arText = parsedText && parsedText['AR文案'];
     if(arText){
       arGroup['AR文案'] = arText;
@@ -1049,6 +1052,7 @@ function refreshRightPanel(){
   bindTextInputs();
   bindArControls();
   updateDpsPanelVisibility();
+  bindCoinCircleControls();
   bindVersionToggle();
 }
 
@@ -1103,6 +1107,29 @@ function bindArControls(){
 
   sel.onchange = function(){
     S.arVariant = sel.value;
+    syncVisibility();
+    renderAll();
+  };
+}
+
+/* 2026-12-11新增：Coin Page Circle(100x100圓形)右側面板——這份工單有勾
+   coin_circle才顯示；三選一版本切換只換S.coinCircleVariant，文案輸入框
+   走bindTextInputs()的通用邏輯。 */
+function bindCoinCircleControls(){
+  var el = document.getElementById('coin-circle-panel-section');
+  if(!el) return;
+  var has = S.activeLayoutIds && S.activeLayoutIds.indexOf('coin_circle') >= 0;
+  el.style.display = has ? '' : 'none';
+  var sel = document.getElementById('coin-circle-variant-sel');
+  if(!sel) return;
+  sel.value = S.coinCircleVariant || 'text';
+  function syncVisibility(){
+    var v = sel.value;
+    document.getElementById('coin-circle-text-field').style.display = (v==='text') ? '' : 'none';
+  }
+  syncVisibility();
+  sel.onchange = function(){
+    S.coinCircleVariant = sel.value;
     syncVisibility();
     renderAll();
   };
@@ -1196,7 +1223,7 @@ function isEmptyDefaultTabData(d){
   var groups = d.textGroups ? Object.keys(d.textGroups) : (d.text ? ['__legacy__'] : []);
   var textEmpty = groups.every(function(gk){
     var g = d.textGroups ? d.textGroups[gk] : d.text;
-    return ['標題','副標','日期','AR文案','DPS'].every(function(k){ return !g || !g[k]; });
+    return ['標題','副標','日期','AR文案','DPS','Coin Page Circle文案'].every(function(k){ return !g || !g[k]; });
   });
   /* logo1／cta都有固定預設值（logo1是蝦皮直播brand、cta是DD.png固定badge），
      每個空白分頁一打開就會自動帶入（見loadDefaultLogo1()／loadDefaultCTA()），
@@ -1230,7 +1257,7 @@ function buildTabDataFromParsedBlock(parsed){
   Object.keys(parsed.textGroups || {}).forEach(function(groupKey){
     var src = parsed.textGroups[groupKey] || {};
     var out = emptyTextGroup();
-    ['標題','副標','日期','AR文案','DPS'].forEach(function(k){ if(src[k]) out[k] = normalizeTextValue(k, src[k]); });
+    ['標題','副標','日期','AR文案','DPS','Coin Page Circle文案'].forEach(function(k){ if(src[k]) out[k] = normalizeTextValue(k, src[k]); });
     data.textGroups[groupKey] = out;
   });
   if(!Object.keys(data.textGroups).length) data.textGroups = { '文案1': emptyTextGroup() };

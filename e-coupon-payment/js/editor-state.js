@@ -8,7 +8,8 @@
    擴充成8組時這些地方全部要跟著改，容易漏改；改成集中一支函式之後，以後
    如果還要再擴充(例如變成A~J)，只要改這裡的TEMPLATE_VERSIONS陣列一個
    地方就好。 */
-var TEMPLATE_VERSIONS = ['A','B','C','D','E','F','G','H'];
+/* 2026-12-11：再擴充I~O七組，總共A~O十五組。 */
+var TEMPLATE_VERSIONS = ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O'];
 function normalizeTemplateVersion(v){
   return (typeof v === 'string' && TEMPLATE_VERSIONS.indexOf(v) !== -1) ? v : 'A';
 }
@@ -30,6 +31,7 @@ var LAYOUT_REGISTRY = [
   { id:'10_game_bn',  name:'Game BN',              configFile:'configs/layouts/10_game_bn.json' },
   { id:'ar',          name:'AR',                   configFile:'configs/layouts/ar.json' },
   { id:'dps',         name:'DPS',                  configFile:'configs/layouts/dps.json' },
+  { id:'coin_circle', name:'Coin Page Circle',     configFile:'configs/layouts/coin_circle.json' }, // 2026-12-11新增，100x100圓形PNG，見modules/coin-circle-module.js
   { id:'08_popup', name:'Popup', defaultOff:true, configFile:'configs/layouts/08_popup.json' },
   { id:'08_popup_no_logo', name:'Popup(無LOGO)', defaultOff:true, configFile:'configs/layouts/08_popup_no_logo.json' },
 ];
@@ -71,7 +73,7 @@ function ensureDynamicLayoutRegistered(instanceId, layoutId, label){
 /* ── 全域狀態：目前作用中分頁的資料 ── */
 /* 空白的一組文案欄位（標題/副標/日期/AR文案），textGroups的每個key都長這樣 */
 function emptyTextGroup(){
-  return { '標題':'', '副標':'', '日期':'', 'AR文案':'', 'DPS':'' };
+  return { '標題':'', '副標':'', '日期':'', 'AR文案':'', 'DPS':'', 'Coin Page Circle文案':'' };
 }
 
 var S = {
@@ -103,6 +105,8 @@ var S = {
   /* AR版位（100x100小方塊）三選一版本：'activity'=活動方形LOGO、
      'seller'=賣家LOGO、'text'=文案（S.text['AR文案']）。見modules/ar-module.js。 */
   arVariant: 'activity',
+  /* Coin Page Circle三選一：'text'(預設)/'activity'(LOGO1)/'seller'(LOGO2)，見modules/coin-circle-module.js。 */
+  coinCircleVariant: 'text',
   /* LOGO2編輯面板（js/logo2-editor.js）的內部狀態，跟pet-frenzy的
      editor-logo2-canvas.js同一套概念：logo2Raw存「使用者上傳的原圖」
      （不是合成後的死圖，合成後的圖沒辦法反推回原本怎麼縮放/擺放），
@@ -136,6 +140,11 @@ var S = {
   arExtraScale: 1,
   arExtraOffX: 0,
   arExtraOffY: 0,
+  /* 2026-12-11：Coin Page Circle「店家LOGO」專用的額外縮放/位移，跟AR那組分開，
+     見js/logo2-editor.js的updateCoinCirclePreview()。 */
+  ccExtraScale: 1,
+  ccExtraOffX: 0,
+  ccExtraOffY: 0,
   /* 商品/人物陰影合成popup的內部狀態（跟assets分開放，這些是「合成前」的原始素材，
      host只是合成完的最終結果） */
   shadowCombo: 'A',
@@ -196,6 +205,7 @@ function newEmptyTabData(label){
     bg: { seedHex: '#EE4D2D' },
     assets: {}, // key -> dataURL字串
     arVariant: 'activity',
+    coinCircleVariant: 'text',
     logo2Raw: null,
     logo2Scale: 1,
     logo2OffX: 0,
@@ -207,6 +217,9 @@ function newEmptyTabData(label){
     arExtraScale: 1,
     arExtraOffX: 0,
     arExtraOffY: 0,
+    ccExtraScale: 1,
+    ccExtraOffX: 0,
+    ccExtraOffY: 0,
     shadowCombo: 'A',
     shadowAngle: 'left',
     shadowSlots: {},
@@ -233,6 +246,7 @@ function saveCurrentTabIntoData(){
   tab.data.combo = S.combo;
   tab.data.bg = JSON.parse(JSON.stringify(S.bg));
   tab.data.arVariant = S.arVariant || 'activity';
+  tab.data.coinCircleVariant = S.coinCircleVariant || 'text';
   tab.data.activeLayoutIds = S.activeLayoutIds.slice();
   tab.data.instances = S.instances ? JSON.parse(JSON.stringify(S.instances)) : null;
   tab.data.materialOrder = S.materialOrder ? S.materialOrder.slice() : null;
@@ -243,6 +257,7 @@ function saveCurrentTabIntoData(){
   tab.data.shadowPolaroid = JSON.parse(JSON.stringify(S.shadowPolaroid || {}));
   tab.data.shadowSlotOriginal = JSON.parse(JSON.stringify(S.shadowSlotOriginal || {}));
   tab.data.shadowOrder = S.shadowOrder ? S.shadowOrder.slice() : null;
+  tab.data.decoEnabled = (typeof S.decoEnabled === 'boolean') ? S.decoEnabled : undefined; // 2026-12-11 Deco小元素開關，見shadow-popup.js
   tab.data.stageTransform = S.stageTransform ? JSON.parse(JSON.stringify(S.stageTransform)) : null;
   tab.data.stageEnabled = (typeof S.stageEnabled === 'boolean') ? S.stageEnabled : null;
   tab.data.logo2Raw = S.logo2Raw || null;
@@ -255,6 +270,9 @@ function saveCurrentTabIntoData(){
   tab.data.arExtraScale = (typeof S.arExtraScale === 'number') ? S.arExtraScale : 1;
   tab.data.arExtraOffX = S.arExtraOffX || 0;
   tab.data.arExtraOffY = S.arExtraOffY || 0;
+  tab.data.ccExtraScale = (typeof S.ccExtraScale === 'number') ? S.ccExtraScale : 1;
+  tab.data.ccExtraOffX = S.ccExtraOffX || 0;
+  tab.data.ccExtraOffY = S.ccExtraOffY || 0;
   var assetsOut = {};
   Object.keys(S.assets).forEach(function(k){
     var img = S.assets[k];
@@ -293,6 +311,7 @@ function applyTabData(i, cb){
   S.combo = d.combo;
   S.bg = JSON.parse(JSON.stringify(d.bg));
   S.arVariant = d.arVariant || 'activity';
+  S.coinCircleVariant = d.coinCircleVariant || 'text';
   S.activeLayoutIds = (d.activeLayoutIds || LAYOUT_REGISTRY.filter(function(l){return !l.defaultOff;}).map(function(l){return l.id;})).slice();
   S.instances = d.instances ? JSON.parse(JSON.stringify(d.instances)) : null;
   S.materialOrder = d.materialOrder ? d.materialOrder.slice() : null;
@@ -303,6 +322,7 @@ function applyTabData(i, cb){
   S.shadowPolaroid = JSON.parse(JSON.stringify(d.shadowPolaroid || {}));
   S.shadowSlotOriginal = JSON.parse(JSON.stringify(d.shadowSlotOriginal || {}));
   S.shadowOrder = d.shadowOrder ? d.shadowOrder.slice() : null;
+  S.decoEnabled = (typeof d.decoEnabled === 'boolean') ? d.decoEnabled : undefined;
   S.stageTransform = d.stageTransform ? JSON.parse(JSON.stringify(d.stageTransform)) : null;
   S.stageEnabled = (typeof d.stageEnabled === 'boolean') ? d.stageEnabled : null;
   S.logo2Raw = d.logo2Raw || null;
@@ -315,6 +335,9 @@ function applyTabData(i, cb){
   S.arExtraScale = (typeof d.arExtraScale === 'number') ? d.arExtraScale : 1;
   S.arExtraOffX = d.arExtraOffX || 0;
   S.arExtraOffY = d.arExtraOffY || 0;
+  S.ccExtraScale = (typeof d.ccExtraScale === 'number') ? d.ccExtraScale : 1;
+  S.ccExtraOffX = d.ccExtraOffX || 0;
+  S.ccExtraOffY = d.ccExtraOffY || 0;
 
   var keys = Object.keys(d.assets || {});
   S.assets = { logo1:null, logo2:null, host:null, ctaDD:null, ctaGo:null };

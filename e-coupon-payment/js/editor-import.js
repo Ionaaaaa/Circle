@@ -170,7 +170,7 @@ function parseMaterialsWithGroup(rows){
 function parseTextGroups(rows){
   var textGroups = { '文案1': {} };
   var currentGroup = '文案1';
-  var LABELS = ['標題','副標','日期','AR文案','DPS'];
+  var LABELS = ['標題','副標','日期','AR文案','DPS','Coin Page Circle文案'];
   var GROUP_MARKER = /^文案\d+$/;
 
   rows.forEach(function(row){
@@ -212,6 +212,17 @@ function parseTextGroups(rows){
      2. 某一列A欄本身就是'A版'或'B版'這種字串
    三種都抓不到就回傳null（呼叫端維持預設'A'，使用者也可以在畫面上
    手動用右側「公版版本」下拉選單再調整，不會卡住）。 */
+/* 2026-12-11修正：原本只認A/B兩種（/^A/、/^B/），公版擴充成A~O之後，
+   工單填C以後的版本匯入時都會被忽略、退回預設A。改成取第一個字母，
+   只要在TEMPLATE_VERSIONS(js/editor-state.js)裡就接受。 */
+function _matchTemplateVersionLetter(str){
+  var m = /^([A-Za-z])/.exec(str);
+  if(!m) return null;
+  var L = m[1].toUpperCase();
+  var list = (typeof TEMPLATE_VERSIONS !== 'undefined') ? TEMPLATE_VERSIONS : ['A','B'];
+  return list.indexOf(L) !== -1 ? L : null;
+}
+
 function parseTemplateVersion(rows){
   /* 方式1（實際工單真實格式）：「製作素材」表頭列裡找「公版」這個欄位標題，
      往下掃同一欄，材料清單結束(A欄出現空白)就停止。 */
@@ -233,8 +244,8 @@ function parseTemplateVersion(rows){
       var v = row2[verColIdx];
       if(typeof v === 'string' && v.trim()){
         var vt = v.trim();
-        if(/^A/.test(vt)) return 'A';
-        if(/^B/.test(vt)) return 'B';
+        var hit = _matchTemplateVersionLetter(vt);
+        if(hit) return hit;
       }
     }
   }
@@ -252,12 +263,12 @@ function parseTemplateVersion(rows){
         var v3 = row3[c3];
         if(typeof v3 !== 'string') continue;
         var vt3 = v3.trim();
-        if(/^A/.test(vt3)) return 'A';
-        if(/^B/.test(vt3)) return 'B';
+        var hit3 = _matchTemplateVersionLetter(vt3);
+        if(hit3) return hit3;
       }
     }
-    if(/^A版/.test(trimmed3)) return 'A';
-    if(/^B版/.test(trimmed3)) return 'B';
+    var mv = /^([A-Za-z])版/.exec(trimmed3);
+    if(mv){ var hitV = _matchTemplateVersionLetter(mv[1]); if(hitV) return hitV; }
   }
   return null;
 }
@@ -534,6 +545,7 @@ var LAYOUT_MATERIAL_KEYWORDS = {
   '10_game_bn':  ['GAME BN', 'GAME', '遊戲'],
   'ar':          ['AR'],
   'dps':         ['DPS', 'DIGITAL PRODUCT SCROLLING'],
+  'coin_circle': ['COIN PAGE CIRCLE', 'COIN CIRCLE'], // 跟08_coin_bn的'COIN'/'COIN PAGE'會同時命中，由_materialMatchesLayout()的CIRCLE判斷二選一
   '08_popup':         ['POPUP', '彈窗'], // 跟08_popup_no_logo共用同一組關鍵字，依「無LOGO」標記二選一
   '08_popup_no_logo': ['POPUP', '彈窗']
 };
@@ -572,6 +584,8 @@ function _materialMatchesLayout(mUpper, layoutId){
   var kwHit = kws.some(function(kw){ return _keywordHit(mUpper, kw); });
   if(!kwHit) return false;
 
+  /* 2026-12-11：'Coin Page Circle'也會命中08_coin_bn的'COIN PAGE'關鍵字，有CIRCLE字樣的一律只算coin_circle。 */
+  if(layoutId === '08_coin_bn') return !/CIRCLE/.test(mUpper);
   if(layoutId === '05_ddcard') return !_hasNoLogoMarker(mUpper);
   if(layoutId === '05_ddcard_nologo') return _hasNoLogoMarker(mUpper);
   if(layoutId === '08_popup') return !_hasNoLogoMarker(mUpper);

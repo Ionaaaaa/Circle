@@ -174,6 +174,7 @@ function drawLogo2Canvas(){
   _logo2Canvas.style.width = _logo2Canvas.width+'px';
   _logo2Canvas.style.height = _logo2Canvas.height+'px';
   updateArPreview();
+  updateCoinCirclePreview();
 }
 
 /* AR預覽（只在AR版位目前選的是「店家LOGO」＝S.arVariant==='seller'時顯示）——
@@ -266,6 +267,88 @@ function _bindArPreviewInteractions(){
   ['pointerup','pointercancel'].forEach(function(evt){
     cv.addEventListener(evt, function(){ _arPreviewInteraction = null; });
   });
+}
+
+/* 2026-12-11新增：Coin Page Circle預覽（只在這次有Coin Page Circle版位、
+   而且選的是「店家LOGO」時顯示）——做法完全比照上面的AR預覽，只是用自己
+   那組S.ccExtraScale/OffX/OffY，跟AR互不影響。畫布同樣是100x100、置中
+   製作範圍78x77(見modules/coin-circle-module.js)。 */
+function _coinCirclePreviewActive(){
+  return S.coinCircleVariant === 'seller' && !!_logo2Img &&
+    S.activeLayoutIds && S.activeLayoutIds.indexOf('coin_circle') >= 0;
+}
+function updateCoinCirclePreview(){
+  var wrap = document.getElementById('logo2-cc-preview-wrap');
+  var cv = document.getElementById('logo2-cc-preview-canvas');
+  if(!wrap || !cv) return;
+  if(!_coinCirclePreviewActive()){ wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+
+  var tmp = document.createElement('canvas');
+  var tctx = tmp.getContext('2d');
+  _composeLogo2Onto(tmp, tctx, false);
+
+  var W = cv.width, H = cv.height;
+  var ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = S.logo2FillMode ? '#ffffff' : (S.logo2BgColor || '#ffffff');
+  ctx.fillRect(0, 0, W, H);
+
+  var boxW = W * (78/100), boxH = H * (77/100);
+  var baseScale = Math.min(boxW/tmp.width, boxH/tmp.height);
+  var scale = baseScale * (S.ccExtraScale || 1);
+  var dw = tmp.width*scale, dh = tmp.height*scale;
+  var dx = W/2 - dw/2 + (S.ccExtraOffX||0)*W;
+  var dy = H/2 - dh/2 + (S.ccExtraOffY||0)*H;
+  ctx.drawImage(tmp, dx, dy, dw, dh);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3,2]);
+  ctx.strokeRect(W/2-boxW/2, H/2-boxH/2, boxW, boxH);
+  ctx.restore();
+}
+
+var _ccPreviewInteraction = null;
+function _bindCoinCirclePreviewInteractions(){
+  var cv = document.getElementById('logo2-cc-preview-canvas');
+  if(!cv || cv._ccBound) return;
+  cv._ccBound = true;
+  cv.addEventListener('wheel', function(e){
+    if(!_coinCirclePreviewActive()) return;
+    e.preventDefault();
+    S.ccExtraScale = Math.max(0.2, Math.min(6, (S.ccExtraScale||1) + (-e.deltaY * 0.0005)));
+    updateCoinCirclePreview();
+    if(typeof renderAll === 'function') renderAll();
+  }, { passive:false });
+  cv.addEventListener('pointerdown', function(e){
+    if(!_coinCirclePreviewActive()) return;
+    e.preventDefault();
+    cv.setPointerCapture(e.pointerId);
+    _ccPreviewInteraction = { startX:e.clientX, startY:e.clientY, startOffX:S.ccExtraOffX||0, startOffY:S.ccExtraOffY||0 };
+  });
+  cv.addEventListener('pointermove', function(e){
+    if(!_ccPreviewInteraction) return;
+    e.preventDefault();
+    var rect = cv.getBoundingClientRect();
+    S.ccExtraOffX = _ccPreviewInteraction.startOffX + (e.clientX - _ccPreviewInteraction.startX)/rect.width;
+    S.ccExtraOffY = _ccPreviewInteraction.startOffY + (e.clientY - _ccPreviewInteraction.startY)/rect.height;
+    updateCoinCirclePreview();
+  });
+  ['pointerup','pointercancel'].forEach(function(evt){
+    cv.addEventListener(evt, function(){
+      if(_ccPreviewInteraction && typeof renderAll === 'function') renderAll();
+      _ccPreviewInteraction = null;
+    });
+  });
+}
+function resetCoinCircleExtra(){
+  S.ccExtraScale = 1;
+  S.ccExtraOffX = 0;
+  S.ccExtraOffY = 0;
+  updateCoinCirclePreview();
+  if(typeof renderAll === 'function') renderAll();
 }
 
 function resetArExtra(){
@@ -438,6 +521,14 @@ function openLogo2Editor(onDone){
             '<div class="hint" style="margin-top:6px;">滾輪縮放、拖曳調整位置（虛線是AR安全框範圍）。</div>'+
             '<button class="tbtn" id="logo2-ar-reset-btn" style="width:100%;margin-top:6px;justify-content:center;">重設AR位置</button>'+
           '</div>'+
+          '<div id="logo2-cc-preview-wrap" style="display:none;margin-top:14px;">'+
+            '<label style="display:block;font-size:12px;color:var(--text-dim);margin-bottom:6px;">Coin Page Circle預覽（店家LOGO）</label>'+
+            '<div style="background:#000;border-radius:8px;padding:10px;display:flex;justify-content:center;">'+
+              '<canvas id="logo2-cc-preview-canvas" width="100" height="100" style="width:100px;height:100px;border-radius:6px;cursor:move;"></canvas>'+
+            '</div>'+
+            '<div class="hint" style="margin-top:6px;">滾輪縮放、拖曳調整位置（虛線是安全框範圍）。</div>'+
+            '<button class="tbtn" id="logo2-cc-reset-btn" style="width:100%;margin-top:6px;justify-content:center;">重設Coin Page Circle位置</button>'+
+          '</div>'+
         '</div>'+
         '<div>'+
           '<div style="display:flex;justify-content:center;">'+
@@ -503,6 +594,9 @@ function openLogo2Editor(onDone){
   _bindArPreviewInteractions();
   var arResetBtn = overlay.querySelector('#logo2-ar-reset-btn');
   if(arResetBtn) arResetBtn.onclick = resetArExtra;
+  _bindCoinCirclePreviewInteractions();
+  var ccResetBtn = overlay.querySelector('#logo2-cc-reset-btn');
+  if(ccResetBtn) ccResetBtn.onclick = resetCoinCircleExtra;
 
   function showLoadedUI(){
     dropzone.querySelector('#logo2-dropzone-title').textContent = '已上傳，點擊可重新選擇圖片';

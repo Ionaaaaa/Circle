@@ -1,0 +1,15 @@
+{
+  "id": "coin_circle",
+  "name": "Coin Page Circle",
+  "_說明": "2026-12-11新增：Coin Page Circle，165x165正方形PNG輸出(2026-12-11使用者確認規格是165x165，原本誤設100x100)(2026-12-11改：不裁圓，跟AR一樣)。跟AR同一等級的小方塊版位，三選一內容(S.coinCircleVariant)：'text'=文案(預設，讀state.text['Coin Page Circle文案'])、'activity'=活動LOGO(LOGO1)、'seller'=店家LOGO(LOGO2)。文案版背景直接用這個版本的背景色(theme.coinCircleBg→arBg)填滿，不用背景圖；LOGO版背景是LOGO本身的底色吸滿(logo2SampleBgColor()，PNG固定白色、其他格式吸角落顏色)。實作在modules/coin-circle-module.js，不需要positions.json。",
+  "canvas": {
+    "w": 165,
+    "h": 165
+  },
+  "layers": [
+    {
+      "module": "coinCircle",
+      "stateKey": "none"
+    }
+  ]
+}
